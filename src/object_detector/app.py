@@ -27,7 +27,8 @@ from object_detector.modes.math_game import (
 )
 
 MODES: list[str] = [
-    "Object Detection & Counting",
+    "Object Detection (YOLO)",
+    "Finger Counting (MediaPipe)",
     "Air Draw (Index Finger)",
     "Math Game (Fingers)",
 ]
@@ -72,40 +73,37 @@ def main() -> None:
             label="Webcam display width (px)",
             min_value=320,
             max_value=1000,
-            value=680,
+            value=640,
             step=40,
         )
 
         st.divider()
         st.header("Mode Settings")
 
-        # Default placeholders
-        enable_objects = False
-        enable_fingers = False
-        enable_gesture_capture = False
         confidence = 0.5
         imgsz = 320
+        enable_gesture_capture = False
         brush_color = (0, 255, 0)
         brush_thickness = 5
         clear_canvas = False
 
-        if selected_mode == "Object Detection & Counting":
-            enable_objects = st.checkbox("Detect objects (YOLO)", value=True)
-            enable_fingers = st.checkbox("Count fingers (MediaPipe)", value=True)
-            enable_gesture_capture = st.checkbox(
-                "Gesture capture (hold 5 fingers)", value=True
-            )
+        if selected_mode == "Object Detection (YOLO)":
             confidence = st.slider("YOLO confidence threshold", 0.1, 0.9, 0.5, 0.05)
             imgsz = st.select_slider(
                 "Inference size (smaller = faster on CPU)",
                 options=[256, 320, 480, 640],
                 value=320,
             )
+        elif selected_mode == "Finger Counting (MediaPipe)":
+            enable_gesture_capture = st.checkbox(
+                "Gesture capture (hold 5 fingers)", value=True
+            )
         elif selected_mode == "Air Draw (Index Finger)":
             brush_color, brush_thickness, clear_canvas = render_air_draw_controls()
         elif selected_mode == "Math Game (Fingers)":
             init_math_game_state()
-            st.caption("Answer the addition using your raised fingers!")
+            if st.button("Reset score"):
+                st.session_state.math_score = 0
 
         st.divider()
         st.header("Live Metrics")
@@ -116,10 +114,29 @@ def main() -> None:
         extra_placeholder = st.empty()
 
     run_camera: bool = st.checkbox("Start Webcam", value=False)
-    frame_placeholder = st.empty()
 
-    model = load_model() if selected_mode == "Object Detection & Counting" else None
-    hand_detector = load_hand_detector()
+    # Layout: camera on left + large math panel on right in Math Game mode
+    if selected_mode == "Math Game (Fingers)":
+        col_cam, col_math = st.columns([3, 2], gap="large")
+        frame_placeholder = col_cam.empty()
+        math_panel = col_math.container()
+        math_question_placeholder = math_panel.empty()
+        math_feedback_placeholder = math_panel.empty()
+        math_score_placeholder = math_panel.empty()
+        math_fingers_placeholder = math_panel.empty()
+    else:
+        frame_placeholder = st.empty()
+        math_question_placeholder = None
+        math_feedback_placeholder = None
+        math_score_placeholder = None
+        math_fingers_placeholder = None
+
+    model = load_model() if selected_mode == "Object Detection (YOLO)" else None
+    hand_detector = (
+        load_hand_detector()
+        if selected_mode != "Object Detection (YOLO)"
+        else None
+    )
 
     if run_camera:
         cap = open_webcam()
@@ -143,29 +160,40 @@ def main() -> None:
                 annotated_rgb = frame_rgb.copy()
                 now = time.monotonic()
 
-                if selected_mode == "Object Detection & Counting":
-                    detected_labels: list[str] = []
-                    total_fingers = 0
-
-                    if enable_objects and model is not None:
-                        annotated_rgb, detected_labels = run_object_detection(
-                            frame_bgr, model, confidence, imgsz=imgsz
+                if selected_mode == "Object Detection (YOLO)" and model is not None:
+                    annotated_rgb, detected_labels = run_object_detection(
+                        frame_bgr, model, confidence, imgsz=imgsz
+                    )
+                    metric_a.metric("Objects", len(detected_labels))
+                    if detected_labels:
+                        status_placeholder.success(
+                            f"Detected: **{', '.join(detected_labels)}**"
                         )
+                    else:
+                        status_placeholder.info("No object detected.")
+                    extra_placeholder.empty()
 
-                    if enable_fingers or enable_gesture_capture:
-                        annotated_rgb, total_fingers = detect_hands_and_fingers(
-                            frame_rgb,
-                            annotated_rgb,
-                            hand_detector,
-                            next_timestamp_ms(),
-                        )
+                elif (
+                    selected_mode == "Finger Counting (MediaPipe)"
+                    and hand_detector is not None
+                ):
+                    annotated_rgb, total_fingers = detect_hands_and_fingers(
+                        frame_rgb,
+                        annotated_rgb,
+                        hand_detector,
+                        next_timestamp_ms(),
+                    )
+                    metric_a.metric("Fingers", total_fingers)
+                    status_placeholder.info(f"Raised fingers: **{total_fingers}**")
 
                     if enable_gesture_capture:
                         if total_fingers == 5:
                             if open_hand_since is None:
                                 open_hand_since = now
                             elapsed_hold = now - open_hand_since
-                            cooldown_ok = (now - last_capture_time) >= CAPTURE_COOLDOWN_SECONDS
+                            cooldown_ok = (
+                                now - last_capture_time
+                            ) >= CAPTURE_COOLDOWN_SECONDS
                             if elapsed_hold >= HOLD_TO_CAPTURE_SECONDS and cooldown_ok:
                                 saved_path = save_capture(annotated_rgb)
                                 st.session_state.capture_count += 1
@@ -181,14 +209,13 @@ def main() -> None:
                                 extra_placeholder.info(
                                     f"Captures: {st.session_state.capture_count} (5 fingers to save)"
                                 )
-
-                    metric_a.metric("Fingers", total_fingers)
-                    if detected_labels:
-                        status_placeholder.success(f"Detected: **{', '.join(detected_labels)}**")
                     else:
-                        status_placeholder.info("No object detected.")
+                        extra_placeholder.empty()
 
-                elif selected_mode == "Air Draw (Index Finger)":
+                elif (
+                    selected_mode == "Air Draw (Index Finger)"
+                    and hand_detector is not None
+                ):
                     annotated_rgb, draw_status = process_air_draw_frame(
                         frame_rgb,
                         hand_detector,
@@ -202,20 +229,57 @@ def main() -> None:
                     status_placeholder.info(draw_status)
                     extra_placeholder.empty()
 
-                elif selected_mode == "Math Game (Fingers)":
-                    annotated_rgb, total_fingers, game_status, is_correct = (
-                        process_math_game_frame(
-                            frame_rgb,
-                            hand_detector,
-                            next_timestamp_ms(),
-                        )
+                elif (
+                    selected_mode == "Math Game (Fingers)"
+                    and hand_detector is not None
+                ):
+                    game = process_math_game_frame(
+                        frame_rgb,
+                        hand_detector,
+                        next_timestamp_ms(),
                     )
-                    metric_a.metric("Score", st.session_state.math_score)
-                    if is_correct:
-                        status_placeholder.success(game_status)
-                    else:
-                        status_placeholder.warning(game_status)
-                    extra_placeholder.metric("Fingers shown", total_fingers)
+                    annotated_rgb = game["frame"]  # type: ignore[assignment]
+                    score = int(game["score"])  # type: ignore[arg-type]
+                    fingers = int(game["fingers"])  # type: ignore[arg-type]
+                    question = str(game["question"])
+                    feedback = str(game["feedback"])
+                    is_correct = bool(game["is_correct"])
+
+                    metric_a.metric("Score", score)
+                    status_placeholder.info(f"Fingers: **{fingers}**")
+                    extra_placeholder.empty()
+
+                    if math_question_placeholder is not None:
+                        math_question_placeholder.markdown(
+                            f"""
+                            <div style="
+                                background-color: #1e293b;
+                                color: #f8fafc;
+                                padding: 28px;
+                                border-radius: 16px;
+                                text-align: center;
+                                font-size: 3.5rem;
+                                font-weight: 800;
+                                margin-bottom: 16px;
+                            ">
+                                {question}
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    if math_feedback_placeholder is not None:
+                        if is_correct:
+                            math_feedback_placeholder.success(f"### {feedback}")
+                        elif feedback:
+                            math_feedback_placeholder.warning(f"### {feedback}")
+                        else:
+                            math_feedback_placeholder.info(
+                                "Lève le bon nombre de doigts pour répondre !"
+                            )
+                    if math_score_placeholder is not None:
+                        math_score_placeholder.metric("Score", score)
+                    if math_fingers_placeholder is not None:
+                        math_fingers_placeholder.metric("Doigts levés", fingers)
 
                 dt = max(now - prev_loop_time, 1e-6)
                 prev_loop_time = now
