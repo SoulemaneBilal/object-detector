@@ -113,3 +113,19 @@ def run_object_detection(
         detected_labels = sorted({model.names[cls_id] for cls_id in class_ids})
 
     return annotated_rgb, detected_labels
+
+def get_index_finger_tip(
+    frame_rgb: np.ndarray,
+    hand_detector: vision.HandLandmarker,
+    timestamp_ms: int,
+) -> tuple[int, int] | None:
+    """Return (x, y) pixel coordinates of the index fingertip, or None if not detected."""
+    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
+    result = hand_detector.detect_for_video(mp_image, timestamp_ms)
+
+    if not result.hand_landmarks:
+        return None
+
+    height, width, _ = frame_rgb.shape
+    index_tip = result.hand_landmarks[0][8]
+    return int(index_tip.x * width), int(index_tip.y * height)
