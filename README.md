@@ -1,16 +1,23 @@
-# Live Object & Finger Detector
+# Computer Vision Playground
 
-Application web interactive construite avec **Streamlit**, **YOLOv11** et **MediaPipe Tasks** pour détecter des objets et compter les doigts levés en temps réel depuis une webcam, optimisée pour une exécution sur **CPU**.
+Application web interactive construite avec **Streamlit**, **YOLOv11** et **MediaPipe Tasks** pour explorer la vision par ordinateur en temps réel depuis une webcam, optimisée pour une exécution sur **CPU**.
 
-## Fonctionnalités
+## Modes disponibles
 
-- **Détection d'objets en direct (YOLOv11)** : identifie les objets devant la caméra avec `yolo11n.pt` et affiche leurs noms en anglais.
-- **Comptage des doigts (MediaPipe Tasks)** : détecte jusqu'à 2 mains simultanément (`HandLandmarker`) et compte les doigts levés en mode miroir.
-- **Capture par geste** : maintiens **5 doigts levés pendant 1 seconde** pour enregistrer automatiquement une capture annotée dans le dossier `captures/`.
-- **Interface Streamlit ajustable** :
-  - Curseur pour régler la largeur d'affichage de la webcam en direct (`320 px` à `1000 px`).
-  - Réglage du seuil de confiance YOLO et de la taille d'inférence (`imgsz`).
-  - Métriques en temps réel dans la barre latérale (doigts levés, FPS, captures enregistrées, objets détectés).
+Sélectionne ton activité directement depuis le menu dans la barre latérale :
+
+1. **Object Detection (YOLO)** : détecte les objets devant la caméra en temps réel avec `yolo11n.pt`, avec réglage du seuil de confiance et de la taille d'inférence (`imgsz`).
+2. **Finger Counting (MediaPipe)** : détecte jusqu'à 2 mains simultanément (`HandLandmarker`), compte les doigts levés en mode miroir et permet une **capture photo par geste** (maintenir 5 doigts levés pendant 1 seconde).
+3. **Air Draw (Index Finger)** : dessine dans l'air avec le bout de ton index, avec choix de la couleur, de l'épaisseur du trait et bouton pour effacer le canevas.
+4. **Math Game (Fingers)** : mini-jeu de calcul mental affiché en grand à droite de la caméra. Réponds en levant le bon nombre de doigts (0 à 10) pendant ~0,8 seconde pour marquer des points :
+   - **Easy** : additions simples (`+`).
+   - **Medium** : additions (`+`) et soustractions (`-`) sans résultat négatif.
+   - **Hard** : additions (`+`), soustractions (`-`) et petites multiplications (`×`) dont le résultat ne dépasse pas 10.
+
+## Fonctionnalités communes
+
+- **Curseur de taille d'affichage** : ajuste la largeur de la webcam en direct (`320 px` à `1000 px`).
+- **Métriques en temps réel** dans la barre latérale (FPS, score, doigts levés, objets détectés).
 - **Flux webcam optimisé Linux/Fedora** : configuration V4L2 stable en format `YUYV` (`320x240` à `15 fps`).
 
 ## Structure du projet
@@ -20,6 +27,7 @@ object-detector/
 ├── captures/                  # Captures générées par le geste 5 doigts (ignoré par Git)
 ├── hand_landmarker.task       # Modèle MediaPipe Tasks (à télécharger localement)
 ├── yolo11n.pt                 # Modèle YOLOv11 (téléchargé automatiquement au 1er lancement)
+├── .python-version            # Version Python fixée pour uv
 ├── pyproject.toml
 ├── uv.lock
 └── src/
@@ -27,8 +35,12 @@ object-detector/
         ├── __init__.py
         ├── config.py          # Constantes et réglages (webcam, seuils, chemins)
         ├── camera.py          # Ouverture V4L2 de la webcam et sauvegarde des captures
-        ├── detectors.py       # Détection d'objets YOLO et comptage des doigts MediaPipe
-        └── app.py             # Interface Streamlit et boucle temps réel
+        ├── detectors.py       # Logique IA : YOLO et MediaPipe (doigts + bout de l'index)
+        ├── modes/
+        │   ├── __init__.py
+        │   ├── air_draw.py    # Mode dessin dans l'air
+        │   └── math_game.py   # Mode jeu de calcul mental (3 niveaux)
+        └── app.py             # Menu principal Streamlit et boucle temps réel
 ```
 
 ## Prérequis
@@ -41,7 +53,7 @@ object-detector/
 
 1. **Cloner le dépôt** :
    ```bash
-   git clone [https://github.com/](https://github.com/)<ton-utilisateur>/object-detector.git
+   git clone [https://github.com/soulemanebilal/object-detector.git](https://github.com/soulemanebilal/object-detector.git)
    cd object-detector
    ```
 
@@ -62,11 +74,10 @@ object-detector/
 Lancer l'application depuis la racine du projet :
 
 ```bash
-uv run streamlit run src/object_detector/app.py
+PYTHONPATH=src uv run streamlit run src/object_detector/app.py
 ```
 
 Puis dans l'interface :
-1. Coche **Start Webcam**.
-2. Présente un objet devant la caméra pour voir son nom détecté.
-3. Lève les doigts pour les compter, ou garde **5 doigts levés 1 seconde** pour sauvegarder une capture dans `captures/`.
-4. Ajuste la taille de la vidéo, le seuil de confiance ou `imgsz` depuis la barre latérale.
+1. Choisis un mode dans la barre latérale.
+2. Coche **Start Webcam**.
+3. Ajuste la largeur de la vidéo ou les paramètres du mode en direct.
