@@ -7,19 +7,61 @@ from mediapipe.tasks.python import vision
 
 from object_detector.detectors import detect_hands_and_fingers
 
-
-def _new_question() -> tuple[int, int]:
-    """Generate a random addition whose sum is between 1 and 10."""
-    target = random.randint(1, 10)
-    a = random.randint(0, target)
-    b = target - a
-    return a, b
+DIFFICULTY_LEVELS: list[str] = ["Easy", "Medium", "Hard"]
 
 
-def init_math_game_state() -> None:
-    """Initialize session state variables for the math game."""
-    if "math_question" not in st.session_state:
-        st.session_state.math_question = _new_question()
+def _new_question(difficulty: str = "Easy") -> tuple[str, int]:
+    """Generate a random math expression whose answer fits on 0 to 10 fingers."""
+    if difficulty == "Easy":
+        target = random.randint(1, 10)
+        a = random.randint(0, target)
+        b = target - a
+        return f"{a} + {b}", target
+
+    if difficulty == "Medium":
+        op = random.choice(["+", "-"])
+        if op == "+":
+            target = random.randint(1, 10)
+            a = random.randint(0, target)
+            b = target - a
+            return f"{a} + {b}", target
+        a = random.randint(2, 10)
+        b = random.randint(1, a)
+        return f"{a} - {b}", a - b
+
+    # Hard: additions, subtractions, and small multiplications (result <= 10)
+    op = random.choice(["+", "-", "×"])
+    if op == "+":
+        target = random.randint(2, 10)
+        a = random.randint(1, target - 1)
+        b = target - a
+        return f"{a} + {b}", target
+    if op == "-":
+        a = random.randint(3, 10)
+        b = random.randint(1, a)
+        return f"{a} - {b}", a - b
+
+    pairs = [
+        (a, b)
+        for a in range(1, 6)
+        for b in range(1, 11)
+        if a * b <= 10
+    ]
+    a, b = random.choice(pairs)
+    return f"{a} × {b}", a * b
+
+
+def init_math_game_state(difficulty: str = "Easy") -> None:
+    """Initialize or reset session state variables for the math game."""
+    if "math_difficulty" not in st.session_state:
+        st.session_state.math_difficulty = difficulty
+    if (
+        "math_question" not in st.session_state
+        or st.session_state.math_difficulty != difficulty
+    ):
+        st.session_state.math_difficulty = difficulty
+        st.session_state.math_question = _new_question(difficulty)
+        st.session_state.math_correct_since = None
     if "math_score" not in st.session_state:
         st.session_state.math_score = 0
     if "math_correct_since" not in st.session_state:
@@ -34,11 +76,11 @@ def process_math_game_frame(
     frame_rgb: np.ndarray,
     hand_detector: vision.HandLandmarker,
     timestamp_ms: int,
+    difficulty: str = "Easy",
 ) -> dict[str, object]:
     """Detect fingers and check if they match the current math challenge answer."""
-    init_math_game_state()
-    a, b = st.session_state.math_question
-    target = a + b
+    init_math_game_state(difficulty)
+    expr, target = st.session_state.math_question
 
     annotated_rgb, total_fingers = detect_hands_and_fingers(
         frame_rgb,
@@ -57,11 +99,11 @@ def process_math_game_frame(
         elapsed = now - st.session_state.math_correct_since
         if elapsed >= 0.8:
             st.session_state.math_score += 1
-            st.session_state.math_last_answer_text = f"{a} + {b} = {target}"
+            st.session_state.math_last_answer_text = f"{expr} = {target}"
             st.session_state.math_last_correct_until = now + 2.0
-            st.session_state.math_question = _new_question()
+            st.session_state.math_question = _new_question(difficulty)
             st.session_state.math_correct_since = None
-            a, b = st.session_state.math_question
+            expr, target = st.session_state.math_question
             is_correct = True
             feedback = "Correct !"
         else:
@@ -76,7 +118,7 @@ def process_math_game_frame(
     return {
         "frame": annotated_rgb,
         "fingers": total_fingers,
-        "question": f"{a} + {b} = ?",
+        "question": f"{expr} = ?",
         "score": st.session_state.math_score,
         "feedback": feedback,
         "is_correct": is_correct,

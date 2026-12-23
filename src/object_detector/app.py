@@ -22,6 +22,7 @@ from object_detector.modes.air_draw import (
     render_air_draw_controls,
 )
 from object_detector.modes.math_game import (
+    DIFFICULTY_LEVELS,
     init_math_game_state,
     process_math_game_frame,
 )
@@ -86,6 +87,7 @@ def main() -> None:
         brush_color = (0, 255, 0)
         brush_thickness = 5
         clear_canvas = False
+        math_difficulty = "Easy"
 
         if selected_mode == "Object Detection (YOLO)":
             confidence = st.slider("YOLO confidence threshold", 0.1, 0.9, 0.5, 0.05)
@@ -101,7 +103,8 @@ def main() -> None:
         elif selected_mode == "Air Draw (Index Finger)":
             brush_color, brush_thickness, clear_canvas = render_air_draw_controls()
         elif selected_mode == "Math Game (Fingers)":
-            init_math_game_state()
+            math_difficulty = st.selectbox("Difficulty", DIFFICULTY_LEVELS, index=0)
+            init_math_game_state(math_difficulty)
             if st.button("Reset score"):
                 st.session_state.math_score = 0
 
@@ -237,6 +240,7 @@ def main() -> None:
                         frame_rgb,
                         hand_detector,
                         next_timestamp_ms(),
+                        difficulty=math_difficulty,
                     )
                     annotated_rgb = game["frame"]  # type: ignore[assignment]
                     score = int(game["score"])  # type: ignore[arg-type]
@@ -293,3 +297,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    
