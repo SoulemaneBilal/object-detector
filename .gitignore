@@ -1,0 +1,15 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Model weights & local captures
+*.pt
+*.task
+captures/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
